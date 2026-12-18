@@ -29,4 +29,10 @@ databases:
     user: ticketseats
     plan: free
     region: virginia
-    ipAllowList: []
+    ipAllowList:
+      - cidrBlock: 216.24.60.108/32
+        description: Render MCP migration
+      - cidrBlock: 216.24.60.109/32
+        description: Render MCP migration
+      - cidrBlock: 216.24.60.110/32
+        description: Render MCP migration

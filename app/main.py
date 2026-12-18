@@ -1,11 +1,12 @@
 import asyncio
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import auth, catalog, commerce, reporting, reservations
@@ -17,6 +18,8 @@ logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent.parent / "web"
 SERVICE_DOMAIN = os.getenv("SERVICE_DOMAIN", "all")
 RUN_MAINTENANCE = os.getenv("RUN_MAINTENANCE", "true").lower() == "true"
+MIGRATION_MODE = os.getenv("MIGRATION_MODE", "false").lower() == "true"
+last_activity = time.monotonic()
 
 
 def maintenance():
@@ -29,7 +32,10 @@ def maintenance():
 async def background():
     while True:
         try:
-            await asyncio.to_thread(maintenance)
+            # A single web process can let the serverless database sleep when
+            # nobody is using the app. A dedicated messaging process must poll.
+            if SERVICE_DOMAIN != "all" or time.monotonic() - last_activity < 120:
+                await asyncio.to_thread(maintenance)
         except Exception:
             logger.exception("Error en mantenimiento periódico")
         await asyncio.sleep(5)
@@ -38,11 +44,12 @@ async def background():
 @asynccontextmanager
 async def lifespan(_app):
     initialize()
-    with transaction() as connection:
-        auth.bootstrap_users(connection)
-        catalog.bootstrap_catalog(connection)
+    if not MIGRATION_MODE:
+        with transaction() as connection:
+            auth.bootstrap_users(connection)
+            catalog.bootstrap_catalog(connection)
     task = None
-    if RUN_MAINTENANCE:
+    if RUN_MAINTENANCE and not MIGRATION_MODE:
         maintenance()
         task = asyncio.create_task(background())
     try:
@@ -57,6 +64,22 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Ticket Seats", version="1.0.0", description="API de boletería y control de acceso", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def migration_and_activity(request: Request, call_next):
+    global last_activity
+    if request.url.path.startswith("/api/"):
+        if MIGRATION_MODE and request.url.path != "/api/config":
+            return JSONResponse(
+                {"detail": "Ticket Seats está en mantenimiento. Intenta nuevamente en unos minutos."},
+                status_code=503,
+                headers={"Retry-After": "120"},
+            )
+        last_activity = time.monotonic()
+    return await call_next(request)
+
+
 domains = {
     "users": (auth.router, auth.admin_router, reservations.router),
     "catalog": (catalog.router,),
@@ -80,7 +103,7 @@ def health():
 
 @app.get("/api/config")
 def configuration():
-    return {"demo_mode": DEMO_MODE, "currency": "COP"}
+    return {"demo_mode": DEMO_MODE, "currency": "COP", "maintenance": MIGRATION_MODE}
 
 
 if STATIC.exists():
