@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171421">
+  <meta name="description" content="Encuentra eventos, reserva tus entradas y vive tus mejores momentos con Ticket Seats.">
+  <title>Ticket Seats | Vive el momento</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <a class="brand" href="#" data-page="home" aria-label="Ticket Seats, inicio"><span class="brand-icon">T<span>S</span></span><span>ticket<span class="brand-accent">seats</span></span></a>
+      <nav aria-label="Navegación principal">
+        <button class="nav-link active" data-page="home">Explorar</button>
+        <button class="nav-link" data-page="tickets">Mis boletas</button>
+        <button class="nav-link" data-page="orders">Mis compras</button>
+        <button class="nav-link hidden" id="manage-nav" data-page="manage">Panel</button>
+        <button class="nav-link hidden" id="validate-nav" data-page="validate">Validar</button>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button hidden" id="notification-button" data-page="notifications" aria-label="Notificaciones">♧<span id="notification-dot"></span></button>
+        <button class="button small primary" id="account-button">Iniciar sesión</button>
+      </div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="hero">
+      <div class="hero-content">
+        <p class="hero-kicker"><span></span> TU PRÓXIMA EXPERIENCIA EMPIEZA AQUÍ</p>
+        <h1>Vive lo que<br>te <em>mueve.</em></h1>
+        <p>Conciertos, deporte y momentos que se quedan contigo. Encuentra tu evento y asegura tu lugar.</p>
+        <button class="button primary hero-cta" id="explore-button">Explorar eventos <span>↗</span></button>
+      </div>
+      <div class="hero-caption"><span class="live-dot"></span> EXPERIENCIAS EN VIVO <span>COLOMBIA</span></div>
+    </section>
+    <section class="catalog">
+      <div class="section-heading"><div><span class="eyebrow">EN CARTELERA</span><h2>Próximos eventos</h2></div><p>Encuentra tu próximo plan.</p></div>
+      <div class="filters"><div class="categories" id="categories"></div><div class="filter-inputs"><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Buscar evento" aria-label="Buscar evento"></label><select id="city" aria-label="Ciudad"><option value="">Todas las ciudades</option></select></div></div>
+      <p class="results" id="results">Cargando eventos…</p>
+      <div class="event-grid" id="events" aria-live="polite"></div>
+    </section>
+  </main>
+  <footer><div><span class="footer-brand">ticket<span>seats</span></span><p>Las mejores historias comienzan con una entrada.</p></div><div><a href="/docs" target="_blank" rel="noopener">API del proyecto</a><span>© Ticket Seats</span></div></footer>
+  <dialog id="modal"><div class="dialog-head"><h2 id="modal-title"></h2><button class="icon-button close" id="close-modal" aria-label="Cerrar">×</button></div><div id="modal-body"></div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
