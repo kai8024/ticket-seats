@@ -17,7 +17,7 @@ Preservar las reglas de negocio de Ticket Seats en una aplicación ejecutable, i
 
 ## Perfil de despliegue gratuito
 
-Un servicio web sirve tanto la interfaz como las API de los seis dominios. Una instancia PostgreSQL conserva los datos y SQLite se admite para desarrollo local. Las mutaciones comerciales se ejecutan transaccionalmente. Este perfil reduce el consumo de infraestructura.
+Un servicio web en Render sirve tanto la interfaz como las API de los seis dominios. Una instancia PostgreSQL en Neon conserva los datos, y SQLite se admite para desarrollo local. Las mutaciones comerciales se ejecutan transaccionalmente. La conexión a Neon usa el pool de conexiones con TLS y se suministra mediante `DATABASE_URL` en Render. Este perfil reduce el consumo de infraestructura.
 
 ## Perfil distribuido local
 

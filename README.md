@@ -10,7 +10,7 @@ Plataforma colombiana de boletería para descubrir eventos, reservar entradas, c
 
 Los dominios de la aplicación corresponden a usuarios y reservas, eventos e inventario, órdenes/pagos/boletas, mensajería, notificaciones y reportes/auditoría.
 
-La edición gratuita despliega una instancia web de FastAPI con PostgreSQL y una interfaz web responsive. El pago de demostración permite probar el ciclo de compra completo sin solicitar dinero ni datos financieros.
+La edición gratuita despliega una instancia web de FastAPI en Render, PostgreSQL en Neon y una interfaz web responsive. El pago de demostración permite probar el ciclo de compra completo sin solicitar dinero ni datos financieros.
 
 ## Ejecutar en local
 
@@ -60,9 +60,13 @@ Get-Content -Raw tests/smoke_distributed.py | docker compose exec -T users pytho
 
 ## Despliegue en Render
 
-El archivo [render.yaml](render.yaml) define un servicio web gratuito y una base PostgreSQL gratuita. Render genera los secretos de sesión y la contraseña inicial de administrador. Se puede consultar esta última de forma privada en las variables del servicio en el Dashboard de Render. La base gratuita tiene una duración limitada de 30 días.
+El archivo [render.yaml](render.yaml) define un servicio web gratuito. La aplicación se conecta a una base PostgreSQL en Neon mediante el secreto `DATABASE_URL` configurado en las variables de entorno de Render. Render genera los secretos de sesión y la contraseña inicial de administrador. Estos valores se consultan de forma privada en el Dashboard del servicio.
 
-El despliegue inicial fue verificado el 18 de diciembre de 2026. El servicio y la API responden correctamente. La base gratuita inicial vence el 17 de enero de 2027.
+La base original de Render se migró a Neon conservando sus 1.482 filas en 22 tablas. La edición alojada ya utiliza el plan gratuito de Neon, que no tiene el vencimiento de 30 días de Render Postgres. Su disponibilidad depende de las cuotas de ambos proveedores.
+
+Para crear tu propia instalación en la nube, crea un proyecto PostgreSQL gratuito en Neon, obtén su cadena de conexión con SSL y configura `DATABASE_URL` cuando apliques el Blueprint. La aplicación crea las tablas al iniciar. Conserva los secretos fuera de Git.
+
+En una instalación local, ejecuta los comandos de [CREAR_USUARIOS_LOCAL.txt](CREAR_USUARIOS_LOCAL.txt). El asistente selecciona una base SQLite local de manera explícita.
 
 [Desplegar Blueprint en Render](https://dashboard.render.com/blueprint/new?repo=https://github.com/kai8024/ticket-seats)
 

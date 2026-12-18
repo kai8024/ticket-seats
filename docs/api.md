@@ -38,5 +38,6 @@ La API usa JSON y autenticación Bearer con JWT. Consulta `/docs` para los esque
 | KAFKA_BOOTSTRAP_SERVERS | Broker opcional para publicar eventos |
 | SERVICE_DOMAIN | Dominio API del proceso o all |
 | RUN_MAINTENANCE | Ejecutar vencimiento de reservas y publicación outbox |
+| MIGRATION_MODE | Pausar temporalmente las solicitudes de negocio y los procesos de escritura durante una migración |
 
 El modo fuera de demostración requiere SMTP para el registro. La pasarela comercial y sus credenciales quedan pendientes de integración; el endpoint de pago retorna 503 si la demostración está deshabilitada.

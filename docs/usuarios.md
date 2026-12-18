@@ -17,6 +17,8 @@ Consulta [CREAR_USUARIOS_LOCAL.txt](../CREAR_USUARIOS_LOCAL.txt) para iniciar un
 
 Los usuarios locales eligen sus credenciales. Las credenciales reales de la demostración alojada se entregan de forma privada al propietario del proyecto y deben conservarse fuera del repositorio público.
 
+La demostración alojada cuenta con un evento de ejemplo denominado **Demostración de roles Ticket Seats**, administrado por el organizador de prueba. El comprador de ejemplo dispone de boletas para comprobar la validación de ingreso.
+
 ## Recorrido de demostración
 
 1. Inicia sesión como administrador y crea o consulta los usuarios.
