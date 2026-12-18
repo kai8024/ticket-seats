@@ -5,7 +5,7 @@ La API usa JSON y autenticación Bearer con JWT. Consulta `/docs` para los esque
 | Dominio | Operaciones principales |
 | --- | --- |
 | Identidad | POST /api/auth/register, /verify, /login, /refresh, /logout, /forgot, /reset; GET/PUT /api/auth/me |
-| Administración | GET /api/admin/users y /access; PUT /api/admin/users/{id}/roles y /status |
+| Administración | GET/POST /api/admin/users; GET /api/admin/access; PUT /api/admin/users/{id}/roles y /status |
 | Catálogo | GET /api/cities, /venues, /events, /events/{id} |
 | Gestión de eventos | GET/POST /api/manage/events; POST /api/manage/events/{id}/publish, /cancel y /reschedule |
 | Reservas | GET/POST /api/reservations; GET /api/reservations/{id}; POST /api/reservations/{id}/cancel |

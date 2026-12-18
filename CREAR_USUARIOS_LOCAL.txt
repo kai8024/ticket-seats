@@ -1,0 +1,84 @@
+TICKET SEATS - INSTALACIÓN Y USUARIOS LOCALES
+============================================
+
+Esta guía crea una base SQLite independiente en tu equipo. El asistente
+local ignora cualquier DATABASE_URL remoto que exista en la terminal.
+No necesitas una cuenta en Render ni en Neon para utilizarlo.
+
+1. REQUISITOS
+   Python 3.13 o superior.
+   Descarga o clona el repositorio y abre una terminal en su carpeta raíz.
+
+2. INSTALAR DEPENDENCIAS EN WINDOWS (PowerShell)
+
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+   En Linux o macOS, usa .venv/bin/python en lugar de
+   .\.venv\Scripts\python.exe en los comandos siguientes.
+
+3. CREAR TU ADMINISTRADOR LOCAL
+
+   .\.venv\Scripts\python.exe -m app.local_setup init
+
+   Escribe tu correo, nombres, apellidos, tipo y número de documento,
+   teléfono y una contraseña de mínimo 8 caracteres. La contraseña se
+   oculta mientras la escribes. La cuenta se crea activa con rol ADMIN.
+
+4. CREAR MÁS USUARIOS CON TUS PROPIOS ROLES
+
+   .\.venv\Scripts\python.exe -m app.local_setup create-user
+
+   Puedes elegir uno o varios roles separados por comas:
+
+     COMPRADOR   (cliente que hace reservas y compras)
+     ORGANIZADOR (crea y administra sus eventos)
+     VALIDADOR   (valida entradas QR)
+     ADMIN       (administra usuarios, ciudades, eventos y reportes)
+
+   Ejemplo: escribe ORGANIZADOR,COMPRADOR si deseas otorgar ambos roles.
+   Usa un correo y número de documento distintos para cada cuenta.
+   Elige una contraseña propia; el programa la almacena con Argon2.
+
+5. CONSULTAR TUS USUARIOS
+
+   .\.venv\Scripts\python.exe -m app.local_setup list-users
+
+6. INICIAR LA APLICACIÓN
+
+   .\.venv\Scripts\python.exe -m app.local_setup serve
+
+   Abre http://127.0.0.1:8000 en tu navegador.
+   Entra con el administrador o cualquiera de los usuarios creados.
+   La documentación de la API está en http://127.0.0.1:8000/docs.
+
+   También puedes utilizar otro puerto, por ejemplo:
+
+   .\.venv\Scripts\python.exe -m app.local_setup serve --port 8081
+
+7. CREAR USUARIOS DESDE LA PÁGINA
+
+   Inicia sesión como ADMIN.
+   En Panel > Usuarios > Crear usuario, completa los datos,
+   elige una contraseña inicial y marca los roles correspondientes.
+   La cuenta inicia activa. Puedes editar sus roles y estado en Usuarios.
+
+   El registro público crea una cuenta COMPRADOR. En el modo local,
+   el token de verificación se muestra en el formulario.
+
+8. EJEMPLO DE USO PARA CADA ROL
+
+   ADMIN: entra al Panel, crea un usuario o asigna un rol.
+   ORGANIZADOR: Panel > Crear evento, define una localidad y publícalo.
+   COMPRADOR: Explorar > Ver entradas > reservar > pago de demostración.
+              Busca el código QR en Mis boletas.
+   VALIDADOR: Validar, selecciona el evento y pega el código de la boleta.
+              El primer intento válido permite el ingreso; el segundo lo rechaza.
+
+9. DATOS LOCALES
+
+   La base se guarda en data/local/ticket-seats.db y la clave de sesión
+   en data/local/session.key. La carpeta data/ está excluida de Git.
+   Si cierras el servidor, tus usuarios y compras permanecen en el equipo.
+   Puedes hacer una copia de esa carpeta con la aplicación detenida.
+   Los eventos y pagos de demostración son simulados.

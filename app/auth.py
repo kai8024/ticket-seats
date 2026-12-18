@@ -63,12 +63,21 @@ class RolesInput(BaseModel):
     roles: list[Role] = Field(min_length=1, max_length=4)
 
 
+class AdminRegistration(Registration):
+    roles: list[Role] = Field(min_length=1, max_length=4)
+
+
 class StatusInput(BaseModel):
     status: Literal["ACTIVO", "BLOQUEADO", "INACTIVO"]
 
 
 def clean_email(value):
     return value.strip().lower()
+
+
+def validate_email(value):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", clean_email(value)):
+        raise HTTPException(422, "Correo inválido.")
 
 
 def digest(token):
@@ -163,8 +172,7 @@ def owns(user, user_id):
 @router.post("/register", status_code=201)
 def register(data: Registration):
     email = clean_email(data.email)
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        raise HTTPException(422, "Correo inválido.")
+    validate_email(email)
     if not DEMO_MODE and not os.getenv("SMTP_HOST"):
         raise HTTPException(503, "El registro requiere configurar el correo.")
     try:
@@ -298,6 +306,19 @@ def update_profile(data: Profile, user=Depends(current_user)):
 def users(_user=Depends(require("ADMIN"))):
     with read() as connection:
         return [public_user(connection, user) for user in many(connection, "SELECT * FROM users ORDER BY created_at DESC LIMIT 500")]
+
+
+@admin_router.post("/users", status_code=201)
+def create_user(data: AdminRegistration, administrator=Depends(require("ADMIN"))):
+    validate_email(data.email)
+    try:
+        with transaction() as connection:
+            user_id = insert_user(connection, data, sorted(set(data.roles)), "ACTIVO")
+            emit(connection, "usuarios", "UsuarioCreadoPorAdministrador", user_id,
+                 administrator_id=administrator["id"], roles=data.roles)
+            return public_user(connection, one(connection, "SELECT * FROM users WHERE id=:id", id=user_id))
+    except IntegrityError:
+        raise HTTPException(409, "El correo o documento ya está registrado.")
 
 
 @admin_router.put("/users/{user_id}/roles")

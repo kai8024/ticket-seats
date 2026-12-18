@@ -11,3 +11,5 @@ data/
 htmlcov/
 node_modules/
 .DS_Store
+CREDENCIALES_USUARIOS.txt
+**/CREDENCIALES_USUARIOS.txt

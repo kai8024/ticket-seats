@@ -1,6 +1,9 @@
 import os
 import secrets
 import tempfile
+import subprocess
+import sys
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -115,3 +118,87 @@ def test_declined_payment_releases_inventory(client):
     assert result["status"] == "FALLIDA"
     assert result["tickets"] == []
     assert reserve(client, buyer, event, entries[:1]).status_code == 201
+
+
+def test_all_roles_and_admin_user_creation(client):
+    administrator = admin(client)
+    profiles = {}
+    for role in ("COMPRADOR", "ORGANIZADOR", "VALIDADOR", "ADMIN"):
+        email = f"{role.lower()}-{secrets.token_hex(4)}@example.com"
+        password = secrets.token_urlsafe(20)
+        response = client.post("/api/admin/users", headers=administrator, json={
+            "document_number": secrets.token_hex(8), "first_name": role, "last_name": "Prueba",
+            "email": email, "phone": "3001234567", "password": password, "roles": [role],
+        })
+        assert response.status_code == 201, response.text
+        login = client.post("/api/auth/login", json={"email": email, "password": password})
+        assert login.status_code == 200, login.text
+        assert login.json()["user"]["roles"] == [role]
+        profiles[role] = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    admin_headers = profiles["ADMIN"]
+    buyer = profiles["COMPRADOR"]
+    organizer = profiles["ORGANIZADOR"]
+    validator = profiles["VALIDADOR"]
+    assert client.get("/api/admin/users", headers=admin_headers).status_code == 200
+    assert client.get("/api/admin/users", headers=organizer).status_code == 403
+    assert client.get("/api/manage/events", headers=buyer).status_code == 403
+    assert client.get("/api/validation/events", headers=buyer).status_code == 403
+    assert client.get("/api/reports", headers=validator).status_code == 403
+    city = client.post("/api/cities", headers=admin_headers, json={
+        "name": "Ciudad " + secrets.token_hex(4), "department": "Prueba", "shard": "shard-prueba",
+    }).json()
+    venue = client.post("/api/venues", headers=admin_headers, json={
+        "city_id": city["id"], "name": "Escenario de prueba", "address": "Calle 1", "capacity": 20,
+    }).json()
+    iso = lambda ts: datetime.fromtimestamp(ts, timezone.utc).isoformat()
+    response = client.post("/api/manage/events", headers=organizer, json={
+        "city_id": city["id"], "venue_id": venue["id"], "title": "Evento de prueba por rol",
+        "description": "Evento exclusivo para pruebas automatizadas", "category": "Música",
+        "starts_at": iso(now()+3600), "ends_at": iso(now()+7200), "image": "music",
+        "sections": [{"name": "General", "kind": "GENERAL", "capacity": 8, "price": 20000,
+                      "sale_start": iso(now()-60), "sale_end": iso(now()+3600)}],
+    })
+    assert response.status_code == 201, response.text
+    event_id = response.json()["id"]
+    assert client.post(f"/api/manage/events/{event_id}/publish", headers=organizer).status_code == 200
+    detail = client.get(f"/api/events/{event_id}").json()
+    entry = detail["sections"][0]["entries"][0]["id"]
+    assert client.put(f"/api/manage/events/{event_id}/inventory/{entry}", headers=organizer, json={"blocked": True}).json()["status"] == "BLOQUEADA"
+    assert client.put(f"/api/manage/events/{event_id}/inventory/{entry}", headers=organizer, json={"blocked": False}).json()["status"] == "DISPONIBLE"
+    assert client.get("/api/reports", headers=organizer).status_code == 200
+    assert client.get("/api/validation/events", headers=validator).status_code == 200
+    reservation = reserve(client, buyer, event_id, [entry]).json()
+    order = client.post("/api/orders", headers=buyer, json={"reservation_id": reservation["id"]}).json()
+    confirmed = client.post(f"/api/orders/{order['id']}/pay", headers=buyer, json={
+        "method": "PSE", "idempotency_key": secrets.token_hex(10), "outcome": "approved",
+    }).json()
+    ticket = confirmed["tickets"][0]
+    assert client.post("/api/validate", headers=validator, json={"code": ticket["code"], "event_id": event_id}).json()["allowed"]
+    assert client.get("/api/admin/access", headers=admin_headers).status_code == 200
+
+
+def test_local_setup_overrides_cloud_environment():
+    script = """
+import os, secrets, sys
+from unittest.mock import patch
+from pathlib import Path
+os.environ["DATABASE_URL"] = "postgresql://invalid:invalid@invalid.invalid/remote"
+os.environ["KAFKA_BOOTSTRAP_SERVERS"] = "invalid.invalid:9092"
+from app.local_setup import main
+sys.argv = ["local_setup", "--data-dir", sys.argv[1], "init"]
+with patch("builtins.input", side_effect=["local@example.com", "Local", "Admin", "CC", "123456", "3001234567"]), patch("getpass.getpass", return_value=secrets.token_urlsafe(24)):
+    main()
+"""
+    import sqlite3
+    with tempfile.TemporaryDirectory() as directory:
+        completed = subprocess.run([sys.executable, "-c", script, directory], capture_output=True, text=True, timeout=30)
+        assert completed.returncode == 0, completed.stderr
+        connection = sqlite3.connect(Path(directory) / "ticket-seats.db")
+        try:
+            roles = connection.execute("""
+                SELECT role FROM user_roles JOIN users ON users.id=user_roles.user_id WHERE email='local@example.com'
+            """).fetchall()
+            assert roles == [("ADMIN",)]
+        finally:
+            connection.close()

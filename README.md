@@ -14,6 +14,8 @@ La edición gratuita despliega una instancia web de FastAPI con PostgreSQL y una
 
 ## Ejecutar en local
 
+Para una instalación **completamente independiente de la nube**, usa el asistente en [CREAR_USUARIOS_LOCAL.txt](CREAR_USUARIOS_LOCAL.txt). Crea tu administrador, agrega usuarios con tus roles y ejecuta el servidor sobre SQLite local.
+
 Requiere Python 3.13 o superior. Desde la raíz del repositorio, en PowerShell:
 
 ```powershell
@@ -71,4 +73,6 @@ La edición alojada agrupa las seis API en un proceso y utiliza la outbox transa
 - [Arquitectura y decisiones](docs/arquitectura.md)
 - [API, flujos y configuración](docs/api.md)
 - [Correspondencia con el documento académico](docs/alcance.md)
+- [Roles y creación de usuarios](docs/usuarios.md)
+- [Guía descargable de usuarios locales](CREAR_USUARIOS_LOCAL.txt)
 - [Créditos de las imágenes](docs/creditos.md)
