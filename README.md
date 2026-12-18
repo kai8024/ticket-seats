@@ -2,6 +2,8 @@
 
 Plataforma colombiana de boletería para descubrir eventos, reservar entradas, comprar boletas digitales y controlar el acceso. Proyecto basado en el documento académico de Ticket Seats.
 
+![Catálogo de Ticket Seats ejecutado en local](docs/images/catalogo.png)
+
 ## Alcance
 
 Los dominios de la aplicación corresponden a usuarios y reservas, eventos e inventario, órdenes/pagos/boletas, mensajería, notificaciones y reportes/auditoría.
