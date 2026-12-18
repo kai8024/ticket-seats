@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: ticket-seats
+    runtime: python
+    plan: free
+    region: virginia
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ticket-seats-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@ticketseats.local
+      - key: DEMO_MODE
+        value: "true"
+      - key: PYTHON_VERSION
+        value: "3.13.11"
+databases:
+  - name: ticket-seats-db
+    databaseName: ticketseats
+    user: ticketseats
+    plan: free
+    region: virginia
+    ipAllowList: []
