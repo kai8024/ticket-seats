@@ -2,6 +2,8 @@
 
 Plataforma colombiana de boletería para descubrir eventos, reservar entradas, comprar boletas digitales y controlar el acceso. Proyecto basado en el documento académico de Ticket Seats.
 
+**Demo en línea:** [ticket-seats-2dtl.onrender.com](https://ticket-seats-2dtl.onrender.com) · [API interactiva](https://ticket-seats-2dtl.onrender.com/docs)
+
 ![Catálogo de Ticket Seats ejecutado en local](docs/images/catalogo.png)
 
 ## Alcance
@@ -57,6 +59,8 @@ Get-Content -Raw tests/smoke_distributed.py | docker compose exec -T users pytho
 ## Despliegue en Render
 
 El archivo [render.yaml](render.yaml) define un servicio web gratuito y una base PostgreSQL gratuita. Render genera los secretos de sesión y la contraseña inicial de administrador. Se puede consultar esta última de forma privada en las variables del servicio en el Dashboard de Render. La base gratuita tiene una duración limitada de 30 días.
+
+El despliegue inicial fue verificado el 18 de diciembre de 2026. El servicio y la API responden correctamente. La base gratuita inicial vence el 17 de enero de 2027.
 
 [Desplegar Blueprint en Render](https://dashboard.render.com/blueprint/new?repo=https://github.com/kai8024/ticket-seats)
 
