@@ -131,7 +131,7 @@ def create(connection, data, owner_id):
 
 
 def publish(connection, event):
-    if event["status"] == "PUBLICADO":
+    if event["status"] in ("PUBLICADO", "EN_VENTA", "AGOTADO"):
         return
     if event["status"] != "BORRADOR" or event["starts_at"] <= now():
         raise HTTPException(409, "No se puede publicar este evento.")
@@ -150,6 +150,24 @@ def publish(connection, event):
     execute(connection, "UPDATE events SET status='PUBLICADO' WHERE id=:id", id=event["id"])
     emit(connection, "eventos", "EventoPublicado", event["id"], city_id=event["city_id"],
          layout=[{"id": s["id"], "name": s["name"], "capacity": s["capacity"], "kind": s["kind"]} for s in sections])
+
+
+def advance_statuses(connection):
+    for event in many(connection, "SELECT id,status,starts_at,ends_at FROM events WHERE status IN ('PUBLICADO','EN_VENTA','AGOTADO')"):
+        state = event["status"]
+        if event["ends_at"] <= now():
+            state = "FINALIZADO"
+        elif event["status"] == "PUBLICADO" and one(connection, """
+            SELECT id FROM sections WHERE event_id=:id AND sale_start<=:date AND sale_end>:date LIMIT 1
+        """, id=event["id"], date=now()):
+            state = "EN_VENTA"
+        elif event["status"] == "EN_VENTA" and not one(connection, """
+            SELECT id FROM inventory WHERE event_id=:id AND status<>'VENDIDA' LIMIT 1
+        """, id=event["id"]):
+            state = "AGOTADO"
+        if state != event["status"]:
+            execute(connection, "UPDATE events SET status=:state WHERE id=:id", state=state, id=event["id"])
+            emit(connection, "eventos", "EstadoEvento", event["id"], previous=event["status"], status=state)
 
 
 @router.get("/cities")
@@ -268,6 +286,8 @@ def reschedule(event_id: str, data: ScheduleInput, user=Depends(manager)):
         start, end = epoch(data.starts_at), epoch(data.ends_at)
         if event["status"] in ("CANCELADO", "FINALIZADO") or not now() < start < end:
             raise HTTPException(409, "No se puede reprogramar el evento.")
+        if one(connection, "SELECT id FROM sections WHERE event_id=:id AND sale_start>=:start LIMIT 1", id=event_id, start=start):
+            raise HTTPException(422, "La nueva fecha debe ser posterior al inicio de todas las ventanas de venta.")
         execute(connection, "UPDATE events SET starts_at=:start,ends_at=:end WHERE id=:id", start=start, end=end, id=event_id)
         execute(connection, "UPDATE sections SET sale_end=:start WHERE event_id=:id AND sale_end>:start", start=start, id=event_id)
         recipients = [r["user_id"] for r in many(connection, "SELECT DISTINCT user_id FROM orders WHERE event_id=:id AND status='CONFIRMADA'", id=event_id)]

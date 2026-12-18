@@ -80,6 +80,9 @@ def test_checkout_and_single_admission(client):
     assert client.get(f"/api/tickets/{ticket['id']}/qr", headers=buyer).headers["content-type"] == "image/png"
     assert client.post("/api/validate", headers=buyer, json={"code": ticket["code"], "event_id": event_id}).status_code == 403
     administrator = admin(client)
+    with transaction() as connection:
+        execute(connection, "UPDATE events SET starts_at=:start WHERE id=:id", start=now()-60, id=event_id)
+    assert any(event["id"] == event_id for event in client.get("/api/validation/events", headers=administrator).json())
     data = {"code": ticket["code"], "event_id": event_id}
     assert client.post("/api/validate", headers=administrator, json=data).json()["allowed"]
     assert client.post("/api/validate", headers=administrator, json=data).json()["result"] == "YA_VALIDADA"

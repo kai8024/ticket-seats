@@ -22,4 +22,4 @@ El documento académico define seis microservicios y los casos de uso RF-UR, RF-
 - Configuración de condiciones comerciales adicionales, descuentos e impuestos según el modelo de negocio.
 - Despliegue Kubernetes, observabilidad, controles de abuso, pruebas de carga y auditoría independiente de seguridad.
 
-La prueba de integración automatizada utiliza SQLite. La ejecución con PostgreSQL y Kafka en contenedores requiere Docker activo.
+Las pruebas automatizadas utilizan SQLite. También se comprobó el perfil Docker con los seis servicios HTTP, el gateway Nginx, PostgreSQL, sus particiones y Kafka. El script `tests/smoke_distributed.py` recorre registro, compra, generación QR, validación única, notificaciones y auditoría a través del gateway.

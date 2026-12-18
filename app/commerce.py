@@ -215,6 +215,16 @@ def validate(data: ValidationInput, user=Depends(require("VALIDADOR", "ADMIN")))
         return {"result": result, "allowed": result == "ACCESO_PERMITIDO", "ticket_id": ticket["id"] if ticket else None}
 
 
+@router.get("/validation/events")
+def validation_events(_user=Depends(require("VALIDADOR", "ADMIN"))):
+    with read() as connection:
+        return many(connection, """
+            SELECT e.id,e.title,e.starts_at,e.ends_at,c.name AS city FROM events e
+            JOIN cities c ON c.id=e.city_id WHERE e.status IN ('PUBLICADO','EN_VENTA','AGOTADO')
+            AND e.ends_at>:date ORDER BY e.starts_at
+        """, date=now())
+
+
 @router.post("/orders/{order_id}/refund")
 def refund(order_id: str, user=Depends(require("ADMIN"))):
     if not DEMO_MODE:

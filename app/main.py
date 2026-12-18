@@ -22,6 +22,7 @@ RUN_MAINTENANCE = os.getenv("RUN_MAINTENANCE", "true").lower() == "true"
 def maintenance():
     with transaction() as connection:
         reservations.expire(connection)
+        catalog.advance_statuses(connection)
     publish_pending()
 
 

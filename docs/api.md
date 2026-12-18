@@ -10,7 +10,7 @@ La API usa JSON y autenticación Bearer con JWT. Consulta `/docs` para los esque
 | Gestión de eventos | GET/POST /api/manage/events; POST /api/manage/events/{id}/publish, /cancel y /reschedule |
 | Reservas | GET/POST /api/reservations; GET /api/reservations/{id}; POST /api/reservations/{id}/cancel |
 | Órdenes y pagos | GET/POST /api/orders; GET /api/orders/{id}; POST /api/orders/{id}/pay, /cancel y /refund |
-| Boletas | GET /api/tickets, /api/tickets/{id}/qr; POST /api/validate |
+| Boletas | GET /api/tickets, /api/tickets/{id}/qr y /api/validation/events; POST /api/validate |
 | Comunicaciones | GET /api/notifications; POST /api/notifications/{id}/read; GET/PUT /api/preferences |
 | Operaciones | GET /api/reports, /api/reports/export, /api/audit, /api/messaging; POST /api/messaging/{id}/retry |
 

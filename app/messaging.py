@@ -86,8 +86,12 @@ def kafka_consumer():
     from kafka import KafkaConsumer
     consumer = KafkaConsumer("ticket-seats.events", bootstrap_servers=KAFKA_SERVERS,
                              group_id="ticket-seats-projections", enable_auto_commit=False,
-                             auto_offset_reset="earliest")
-    for record in consumer:
-        with transaction() as connection:
-            consume(connection, json.loads(record.value))
-        consumer.commit()
+                             auto_offset_reset="earliest", session_timeout_ms=10000,
+                             heartbeat_interval_ms=3000)
+    try:
+        for record in consumer:
+            with transaction() as connection:
+                consume(connection, json.loads(record.value))
+            consumer.commit()
+    finally:
+        consumer.close()

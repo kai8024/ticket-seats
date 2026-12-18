@@ -46,6 +46,12 @@ node --check web/app.js
 
 Las pruebas recorren registro, autenticación, reserva, compra, emisión QR, reintentos idempotentes, validación única, notificaciones, concurrencia y devolución de cupos de una reserva vencida o un pago rechazado.
 
+Para verificar el flujo en un entorno Docker de demostración activo (crea un usuario y una compra ficticia):
+
+```powershell
+Get-Content -Raw tests/smoke_distributed.py | docker compose exec -T users python -
+```
+
 ## Despliegue en Render
 
 El archivo [render.yaml](render.yaml) define un servicio web gratuito y una base PostgreSQL gratuita. Render genera los secretos de sesión y la contraseña inicial de administrador. Se puede consultar esta última de forma privada en las variables del servicio en el Dashboard de Render. La base gratuita tiene una duración limitada de 30 días.
