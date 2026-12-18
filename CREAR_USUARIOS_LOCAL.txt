@@ -69,7 +69,8 @@ No necesitas una cuenta en Render ni en Neon para utilizarlo.
 8. EJEMPLO DE USO PARA CADA ROL
 
    ADMIN: entra al Panel, crea un usuario o asigna un rol.
-   ORGANIZADOR: Panel > Crear evento, define una localidad y publícalo.
+   ORGANIZADOR: Usa Crear evento al inicio del menú, carga una imagen
+                JPG, PNG o WebP, define una localidad y publícalo.
    COMPRADOR: Explorar > Ver entradas > reservar > pago de demostración.
               Busca el código QR en Mis boletas.
    VALIDADOR: Validar, selecciona el evento y pega el código de la boleta.

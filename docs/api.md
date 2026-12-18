@@ -8,6 +8,7 @@ La API usa JSON y autenticación Bearer con JWT. Consulta `/docs` para los esque
 | Administración | GET/POST /api/admin/users; GET /api/admin/access; PUT /api/admin/users/{id}/roles y /status |
 | Catálogo | GET /api/cities, /venues, /events, /events/{id} |
 | Gestión de eventos | GET/POST /api/manage/events; POST /api/manage/events/{id}/publish, /cancel y /reschedule |
+| Portadas de eventos | GET /api/events/{id}/image; GET/PUT /api/manage/events/{id}/image |
 | Reservas | GET/POST /api/reservations; GET /api/reservations/{id}; POST /api/reservations/{id}/cancel |
 | Órdenes y pagos | GET/POST /api/orders; GET /api/orders/{id}; POST /api/orders/{id}/pay, /cancel y /refund |
 | Boletas | GET /api/tickets, /api/tickets/{id}/qr y /api/validation/events; POST /api/validate |
@@ -41,3 +42,7 @@ La API usa JSON y autenticación Bearer con JWT. Consulta `/docs` para los esque
 | MIGRATION_MODE | Pausar temporalmente las solicitudes de negocio y los procesos de escritura durante una migración |
 
 El modo fuera de demostración requiere SMTP para el registro. La pasarela comercial y sus credenciales quedan pendientes de integración; el endpoint de pago retorna 503 si la demostración está deshabilitada.
+
+## Imágenes de eventos
+
+La creación de eventos acepta el campo opcional `image_data` con una imagen JPG, PNG o WebP codificada como data URL. Se valida el archivo, se optimiza como JPEG y se almacena directamente en la base de datos. La actualización usa el endpoint de portada de gestión con el mismo campo. El catálogo entrega la versión de la portada para cargarla desde la ruta pública. Las portadas de eventos en borrador requieren autorización del propietario o administrador.

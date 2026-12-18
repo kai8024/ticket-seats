@@ -63,7 +63,7 @@ async def lifespan(_app):
                 pass
 
 
-app = FastAPI(title="Ticket Seats", version="1.1.0", description="API de boletería y control de acceso", lifespan=lifespan)
+app = FastAPI(title="Ticket Seats", version="1.2.0", description="API de boletería y control de acceso", lifespan=lifespan)
 
 
 @app.middleware("http")

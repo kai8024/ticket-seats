@@ -5,7 +5,7 @@ Ticket Seats utiliza cuatro roles de aplicación, que pueden combinarse en una m
 | Rol | Funcionalidades |
 | --- | --- |
 | COMPRADOR (cliente) | Explorar eventos, reservar entradas, pagar en la pasarela de demostración, consultar compras, QR y notificaciones |
-| ORGANIZADOR | Crear y publicar eventos propios, definir localidades, bloquear y liberar entradas, reprogramar, cancelar y consultar reportes |
+| ORGANIZADOR | Crear y publicar eventos propios, subir imágenes, definir localidades, bloquear y liberar entradas, reprogramar, cancelar y consultar reportes |
 | VALIDADOR | Seleccionar el evento, ingresar un código QR, verificar la autenticidad y registrar el ingreso único |
 | ADMIN | Crear usuarios activos, asignar roles, cambiar estados, administrar ciudades y escenarios, gestionar eventos, consultar reportes, auditoría, accesos y mensajería |
 
@@ -27,3 +27,5 @@ La demostración alojada cuenta con un evento de ejemplo denominado **Demostraci
 4. Copia el código de la boleta desde **Mis boletas**.
 5. Inicia sesión como validador, selecciona el evento correspondiente e introduce el código.
 6. Comprueba el historial de auditoría y las ventas con el administrador.
+
+El botón **Crear evento** aparece al inicio del menú para administradores y organizadores. En el formulario puedes seleccionar una portada predeterminada o cargar tu propia imagen JPG, PNG o WebP de hasta 5 MB. La vista previa permite comprobarla antes de guardar. Desde **Panel > Eventos > Detalles** puedes cambiar la imagen de un evento existente.

@@ -12,6 +12,8 @@ Los dominios de la aplicación corresponden a usuarios y reservas, eventos e inv
 
 La edición gratuita despliega una instancia web de FastAPI en Render, PostgreSQL en Neon y una interfaz web responsive. El pago de demostración permite probar el ciclo de compra completo sin solicitar dinero ni datos financieros.
 
+Los organizadores y administradores pueden acceder directamente a **Crear evento** desde el menú, cargar una imagen propia con vista previa y actualizar la portada de sus eventos. Las imágenes se conservan en la base de datos local o en PostgreSQL, según el perfil de ejecución.
+
 ## Ejecutar en local
 
 Para una instalación **completamente independiente de la nube**, usa el asistente en [CREAR_USUARIOS_LOCAL.txt](CREAR_USUARIOS_LOCAL.txt). Crea tu administrador, agrega usuarios con tus roles y ejecuta el servidor sobre SQLite local.
