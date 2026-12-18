@@ -10,9 +10,7 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: ticket-seats-db
-          property: connectionString
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: ADMIN_PASSWORD
@@ -29,10 +27,4 @@ databases:
     user: ticketseats
     plan: free
     region: virginia
-    ipAllowList:
-      - source: 216.24.60.108/32
-        description: Render MCP migration
-      - source: 216.24.60.109/32
-        description: Render MCP migration
-      - source: 216.24.60.110/32
-        description: Render MCP migration
+    ipAllowList: []
