@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from .messaging import publish_pending
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent.parent / "web"
+SERVICE_DOMAIN = os.getenv("SERVICE_DOMAIN", "all")
+RUN_MAINTENANCE = os.getenv("RUN_MAINTENANCE", "true").lower() == "true"
 
 
 def maintenance():
@@ -37,19 +40,34 @@ async def lifespan(_app):
     with transaction() as connection:
         auth.bootstrap_users(connection)
         catalog.bootstrap_catalog(connection)
-    maintenance()
-    task = asyncio.create_task(background())
-    yield
-    task.cancel()
+    task = None
+    if RUN_MAINTENANCE:
+        maintenance()
+        task = asyncio.create_task(background())
     try:
-        await task
-    except asyncio.CancelledError:
-        pass
+        yield
+    finally:
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(title="Ticket Seats", version="1.0.0", description="API de boletería y control de acceso", lifespan=lifespan)
-for router in (auth.router, auth.admin_router, catalog.router, reservations.router, commerce.router, reporting.router):
-    app.include_router(router)
+domains = {
+    "users": (auth.router, auth.admin_router, reservations.router),
+    "catalog": (catalog.router,),
+    "commerce": (commerce.router,),
+    "messaging": (reporting.messaging_router,),
+    "notifications": (reporting.notifications_router,),
+    "audit": (reporting.audit_router,),
+}
+for domain, routers in domains.items():
+    if SERVICE_DOMAIN in ("all", domain):
+        for router in routers:
+            app.include_router(router)
 
 
 @app.get("/healthz", include_in_schema=False)

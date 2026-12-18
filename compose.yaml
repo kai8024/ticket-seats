@@ -1,0 +1,79 @@
+name: ticket-seats
+x-api: &api
+  build: .
+  restart: unless-stopped
+  depends_on:
+    postgres: {condition: service_healthy}
+    kafka: {condition: service_healthy}
+x-env: &environment
+  DATABASE_URL: postgresql+psycopg://ticketseats:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/ticketseats
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+  DEMO_MODE: "true"
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  RUN_MAINTENANCE: "false"
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ticketseats
+      POSTGRES_USER: ticketseats
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketseats"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    volumes: [kafka-data:/tmp/kraft-combined-logs]
+  users:
+    <<: *api
+    environment: {<<: *environment, SERVICE_DOMAIN: users}
+  catalog:
+    <<: *api
+    environment: {<<: *environment, SERVICE_DOMAIN: catalog}
+  commerce:
+    <<: *api
+    environment: {<<: *environment, SERVICE_DOMAIN: commerce}
+  messaging:
+    <<: *api
+    environment: {<<: *environment, SERVICE_DOMAIN: messaging, RUN_MAINTENANCE: "true"}
+  notifications:
+    <<: *api
+    environment: {<<: *environment, SERVICE_DOMAIN: notifications}
+  audit:
+    <<: *api
+    environment: {<<: *environment, SERVICE_DOMAIN: audit}
+  consumer:
+    <<: *api
+    environment: *environment
+    command: ["python", "-m", "app.worker"]
+  gateway:
+    image: nginx:1.27-alpine
+    ports: ["8080:80"]
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [users, catalog, commerce, messaging, notifications, audit]
+volumes:
+  postgres-data:
+  kafka-data:

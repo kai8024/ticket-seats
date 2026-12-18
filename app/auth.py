@@ -332,9 +332,9 @@ def status(user_id: str, data: StatusInput, user=Depends(require("ADMIN"))):
 
 
 @admin_router.get("/access")
-def access(_user=Depends(require("ADMIN")), user_id: str | None = None, result: str | None = None):
+def access(_user=Depends(require("ADMIN")), user_id: str = "", result: str = ""):
     with read() as connection:
-        return many(connection, "SELECT * FROM access_log WHERE (:user IS NULL OR user_id=:user) AND (:result IS NULL OR result=:result) ORDER BY created_at DESC LIMIT 500",
+        return many(connection, "SELECT * FROM access_log WHERE (:user='' OR user_id=:user) AND (:result='' OR result=:result) ORDER BY created_at DESC LIMIT 500",
                     user=user_id, result=result)
 
 

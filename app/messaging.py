@@ -10,11 +10,12 @@ producer = None
 
 def emit(connection, origin, event_type, aggregate_id, correlation_id=None, **payload):
     event_id = uid()
+    sequence = one(connection, "SELECT COALESCE(MAX(sequence),0)+1 AS next FROM outbox")["next"]
     execute(connection, """
-        INSERT INTO outbox (id, origin, event_type, aggregate_id, correlation_id, payload, created_at)
-        VALUES (:id, :origin, :kind, :aggregate, :correlation, :payload, :date)
+        INSERT INTO outbox (id, origin, event_type, aggregate_id, correlation_id, payload, created_at, sequence)
+        VALUES (:id, :origin, :kind, :aggregate, :correlation, :payload, :date, :sequence)
     """, id=event_id, origin=origin, kind=event_type, aggregate=aggregate_id,
-        correlation=correlation_id or event_id, payload=json.dumps(payload), date=now())
+        correlation=correlation_id or event_id, payload=json.dumps(payload), date=now(), sequence=sequence)
     return event_id
 
 
@@ -32,10 +33,10 @@ def consume(connection, message):
     params = {"id": message["id"], "date": now()}
     if not one(connection, "SELECT message_id FROM processed_messages WHERE message_id=:id AND consumer='auditoria'", **params):
         execute(connection, """
-            INSERT INTO audit_log (id, origin, event_type, aggregate_id, correlation_id, payload, created_at)
-            VALUES (:id, :origin, :event_type, :aggregate_id, :correlation_id, :payload, :created_at)
+            INSERT INTO audit_log (id, origin, event_type, aggregate_id, correlation_id, payload, created_at, sequence)
+            VALUES (:id, :origin, :event_type, :aggregate_id, :correlation_id, :payload, :created_at, :sequence)
             ON CONFLICT(id) DO NOTHING
-        """, **{name: message[name] for name in ("id", "origin", "event_type", "aggregate_id", "correlation_id", "payload", "created_at")})
+        """, **{name: message[name] for name in ("id", "origin", "event_type", "aggregate_id", "correlation_id", "payload", "created_at", "sequence")})
         execute(connection, "INSERT INTO processed_messages VALUES (:id, 'auditoria', :date)", **params)
     template = NOTIFICATIONS.get(message["event_type"])
     if template and not one(connection, "SELECT message_id FROM processed_messages WHERE message_id=:id AND consumer='notificaciones'", **params):
@@ -59,7 +60,7 @@ def publish_pending():
     """Durable outbox. Kafka optionally receives at-least-once delivery."""
     global producer
     with transaction() as connection:
-        pending = many(connection, "SELECT * FROM outbox WHERE status='PENDIENTE' ORDER BY created_at,id LIMIT 100")
+        pending = many(connection, "SELECT * FROM outbox WHERE status='PENDIENTE' ORDER BY sequence LIMIT 100")
         for message in pending:
             try:
                 with connection.begin_nested():

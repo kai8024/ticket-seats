@@ -25,43 +25,51 @@ CREATE TABLE IF NOT EXISTS venues (
     name TEXT NOT NULL, address TEXT NOT NULL, capacity INTEGER NOT NULL CHECK(capacity > 0),
     UNIQUE(city_id, name)
 );
+CREATE TABLE IF NOT EXISTS event_identity (
+    id TEXT PRIMARY KEY, city_id TEXT NOT NULL REFERENCES cities(id), UNIQUE(id,city_id)
+);
 CREATE TABLE IF NOT EXISTS events (
-    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id),
+    id TEXT NOT NULL, owner_id TEXT NOT NULL REFERENCES users(id),
     city_id TEXT NOT NULL REFERENCES cities(id), venue_id TEXT NOT NULL REFERENCES venues(id),
     title TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL,
     starts_at BIGINT NOT NULL, ends_at BIGINT NOT NULL, status TEXT NOT NULL,
-    image TEXT NOT NULL, created_at BIGINT NOT NULL, CHECK(ends_at > starts_at)
+    image TEXT NOT NULL, created_at BIGINT NOT NULL, CHECK(ends_at > starts_at),
+    PRIMARY KEY(city_id,id), FOREIGN KEY(id,city_id) REFERENCES event_identity(id,city_id)
 );
 CREATE INDEX IF NOT EXISTS events_city ON events(city_id, status, starts_at);
 CREATE TABLE IF NOT EXISTS sections (
-    id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id), name TEXT NOT NULL,
+    id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES event_identity(id), name TEXT NOT NULL,
     kind TEXT NOT NULL, capacity INTEGER NOT NULL CHECK(capacity > 0),
     rows_count INTEGER NOT NULL, seats_per_row INTEGER NOT NULL,
     price INTEGER NOT NULL CHECK(price >= 0), max_per_order INTEGER NOT NULL CHECK(max_per_order BETWEEN 1 AND 10),
     sale_start BIGINT NOT NULL, sale_end BIGINT NOT NULL, UNIQUE(event_id, name)
 );
+CREATE TABLE IF NOT EXISTS inventory_identity (
+    id TEXT PRIMARY KEY, city_id TEXT NOT NULL REFERENCES cities(id), UNIQUE(id,city_id)
+);
 CREATE TABLE IF NOT EXISTS inventory (
-    id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id),
+    id TEXT NOT NULL, event_id TEXT NOT NULL REFERENCES event_identity(id),
     city_id TEXT NOT NULL REFERENCES cities(id), section_id TEXT NOT NULL REFERENCES sections(id),
     label TEXT NOT NULL, status TEXT NOT NULL, reservation_id TEXT, order_id TEXT, expires_at BIGINT,
-    UNIQUE(section_id, label)
+    PRIMARY KEY(city_id,id), FOREIGN KEY(id,city_id) REFERENCES inventory_identity(id,city_id),
+    UNIQUE(city_id,section_id,label)
 );
 CREATE INDEX IF NOT EXISTS inventory_shard ON inventory(city_id, event_id, section_id, status);
 CREATE INDEX IF NOT EXISTS inventory_reservation ON inventory(reservation_id);
 CREATE TABLE IF NOT EXISTS reservations (
-    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), event_id TEXT NOT NULL REFERENCES events(id),
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), event_id TEXT NOT NULL REFERENCES event_identity(id),
     created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, status TEXT NOT NULL,
     correlation_id TEXT NOT NULL, idempotency_key TEXT NOT NULL, fingerprint TEXT NOT NULL,
     UNIQUE(user_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS reservation_expiry ON reservations(status, expires_at);
 CREATE TABLE IF NOT EXISTS reservation_items (
-    reservation_id TEXT NOT NULL REFERENCES reservations(id), entry_id TEXT NOT NULL REFERENCES inventory(id),
+    reservation_id TEXT NOT NULL REFERENCES reservations(id), entry_id TEXT NOT NULL REFERENCES inventory_identity(id),
     price INTEGER NOT NULL, PRIMARY KEY(reservation_id, entry_id)
 );
 CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), reservation_id TEXT NOT NULL UNIQUE REFERENCES reservations(id),
-    event_id TEXT NOT NULL REFERENCES events(id), total INTEGER NOT NULL CHECK(total >= 0), currency TEXT NOT NULL,
+    event_id TEXT NOT NULL REFERENCES event_identity(id), total INTEGER NOT NULL CHECK(total >= 0), currency TEXT NOT NULL,
     status TEXT NOT NULL, created_at BIGINT NOT NULL, correlation_id TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS payments (
@@ -70,8 +78,8 @@ CREATE TABLE IF NOT EXISTS payments (
     created_at BIGINT NOT NULL, idempotency_key TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tickets (
-    id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), entry_id TEXT NOT NULL UNIQUE REFERENCES inventory(id),
-    event_id TEXT NOT NULL REFERENCES events(id), code TEXT NOT NULL UNIQUE, status TEXT NOT NULL,
+    id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), entry_id TEXT NOT NULL UNIQUE REFERENCES inventory_identity(id),
+    event_id TEXT NOT NULL REFERENCES event_identity(id), code TEXT NOT NULL UNIQUE, status TEXT NOT NULL,
     issued_at BIGINT NOT NULL, validated_at BIGINT, UNIQUE(order_id, entry_id)
 );
 CREATE TABLE IF NOT EXISTS validations (
@@ -82,7 +90,7 @@ CREATE TABLE IF NOT EXISTS outbox (
     id TEXT PRIMARY KEY, origin TEXT NOT NULL, event_type TEXT NOT NULL, aggregate_id TEXT NOT NULL,
     correlation_id TEXT NOT NULL, payload TEXT NOT NULL, created_at BIGINT NOT NULL,
     status TEXT NOT NULL DEFAULT 'PENDIENTE', attempts INTEGER NOT NULL DEFAULT 0,
-    published_at BIGINT, last_error TEXT
+    published_at BIGINT, last_error TEXT, sequence BIGINT NOT NULL UNIQUE
 );
 CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(status, created_at);
 CREATE INDEX IF NOT EXISTS outbox_correlation ON outbox(correlation_id);
@@ -92,7 +100,7 @@ CREATE TABLE IF NOT EXISTS processed_messages (
 );
 CREATE TABLE IF NOT EXISTS audit_log (
     id TEXT PRIMARY KEY, origin TEXT NOT NULL, event_type TEXT NOT NULL, aggregate_id TEXT NOT NULL,
-    correlation_id TEXT NOT NULL, payload TEXT NOT NULL, created_at BIGINT NOT NULL
+    correlation_id TEXT NOT NULL, payload TEXT NOT NULL, created_at BIGINT NOT NULL, sequence BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS audit_correlation ON audit_log(correlation_id, created_at);
 CREATE TABLE IF NOT EXISTS notifications (

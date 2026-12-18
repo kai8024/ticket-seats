@@ -73,8 +73,8 @@ def reserve(data: ReservationInput, user=Depends(require("COMPRADOR", "ADMIN")))
         for entry_id in entry_ids:
             entry = one(connection, """
                 SELECT i.*,s.price,s.max_per_order,s.sale_start,s.sale_end FROM inventory i
-                JOIN sections s ON s.id=i.section_id WHERE i.id=:id AND i.event_id=:event
-            """, id=entry_id, event=data.event_id)
+                JOIN sections s ON s.id=i.section_id WHERE i.id=:id AND i.event_id=:event AND i.city_id=:city
+            """, id=entry_id, event=data.event_id, city=event["city_id"])
             if not entry or entry["status"] != "DISPONIBLE" or not entry["sale_start"] <= now() < entry["sale_end"]:
                 raise HTTPException(409, "Una o más entradas ya no están disponibles. Actualiza la selección.")
             section_counts[entry["section_id"]] = section_counts.get(entry["section_id"], 0) + 1

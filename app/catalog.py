@@ -68,10 +68,13 @@ def epoch(value):
 
 
 def event_view(connection, event_id):
+    identity = one(connection, "SELECT city_id FROM event_identity WHERE id=:id", id=event_id)
+    if not identity:
+        raise HTTPException(404, "Evento no encontrado.")
     event = one(connection, """
         SELECT e.*,c.name AS city,c.shard,v.name AS venue,v.address FROM events e
-        JOIN cities c ON c.id=e.city_id JOIN venues v ON v.id=e.venue_id WHERE e.id=:id
-    """, id=event_id)
+        JOIN cities c ON c.id=e.city_id JOIN venues v ON v.id=e.venue_id WHERE e.id=:id AND e.city_id=:city
+    """, id=event_id, city=identity["city_id"])
     if not event:
         raise HTTPException(404, "Evento no encontrado.")
     event["sections"] = many(connection, "SELECT * FROM sections WHERE event_id=:id ORDER BY price,id", id=event_id)
@@ -105,6 +108,7 @@ def create(connection, data, owner_id):
     if len({section.name.strip().lower() for section in data.sections}) != len(data.sections):
         raise HTTPException(422, "Los nombres de localidades deben ser únicos.")
     event_id = uid()
+    execute(connection, "INSERT INTO event_identity VALUES (:id,:city)", id=event_id, city=data.city_id)
     execute(connection, """
         INSERT INTO events VALUES (:id,:owner,:city,:venue,:title,:description,:category,:start,:end,'BORRADOR',:image,:created)
     """, id=event_id, owner=owner_id, city=data.city_id, venue=data.venue_id, title=data.title.strip(),
@@ -137,10 +141,12 @@ def publish(connection, event):
             label = f"Cupo {number+1:04d}"
             if section["kind"] == "NUMERADA":
                 label = f"F{number//section['seats_per_row']+1:02d} · A{number%section['seats_per_row']+1:02d}"
+            entry_id = uid()
+            execute(connection, "INSERT INTO inventory_identity VALUES (:id,:city)", id=entry_id, city=event["city_id"])
             execute(connection, """
                 INSERT INTO inventory (id,event_id,city_id,section_id,label,status)
                 VALUES (:id,:event,:city,:section,:label,'DISPONIBLE')
-            """, id=uid(), event=event["id"], city=event["city_id"], section=section["id"], label=label)
+            """, id=entry_id, event=event["id"], city=event["city_id"], section=section["id"], label=label)
     execute(connection, "UPDATE events SET status='PUBLICADO' WHERE id=:id", id=event["id"])
     emit(connection, "eventos", "EventoPublicado", event["id"], city_id=event["city_id"],
          layout=[{"id": s["id"], "name": s["name"], "capacity": s["capacity"], "kind": s["kind"]} for s in sections])

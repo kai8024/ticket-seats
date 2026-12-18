@@ -10,20 +10,22 @@ from .auth import current_user, require
 from .db import execute, many, now, one, read, transaction
 from .messaging import publish_pending
 
-router = APIRouter(prefix="/api", tags=["Notificaciones y auditoría"])
+notifications_router = APIRouter(prefix="/api", tags=["Notificaciones"])
+audit_router = APIRouter(prefix="/api", tags=["Reportes y auditoría"])
+messaging_router = APIRouter(prefix="/api", tags=["Mensajería"])
 
 
 class Preferences(BaseModel):
     in_app: bool
 
 
-@router.get("/notifications")
+@notifications_router.get("/notifications")
 def notifications(user=Depends(current_user)):
     with read() as connection:
         return many(connection, "SELECT * FROM notifications WHERE user_id=:user ORDER BY created_at DESC LIMIT 200", user=user["id"])
 
 
-@router.post("/notifications/{notification_id}/read")
+@notifications_router.post("/notifications/{notification_id}/read")
 def mark_read(notification_id: str, user=Depends(current_user)):
     with transaction() as connection:
         execute(connection, "UPDATE notifications SET read_at=:date WHERE id=:id AND user_id=:user AND read_at IS NULL",
@@ -31,14 +33,14 @@ def mark_read(notification_id: str, user=Depends(current_user)):
     return {"message": "Actualizado."}
 
 
-@router.get("/preferences")
+@notifications_router.get("/preferences")
 def preferences(user=Depends(current_user)):
     with read() as connection:
         pref = one(connection, "SELECT in_app FROM notification_preferences WHERE user_id=:id", id=user["id"])
         return {"in_app": bool(pref["in_app"]) if pref else True}
 
 
-@router.put("/preferences")
+@notifications_router.put("/preferences")
 def save_preferences(data: Preferences, user=Depends(current_user)):
     with transaction() as connection:
         execute(connection, """
@@ -80,7 +82,7 @@ def report_data(connection, user, start, end, event_id):
             "shards": shards, "period": {"start": start, "end": end}, "currency": "COP"}
 
 
-@router.get("/reports")
+@audit_router.get("/reports")
 def reports(start: int = 0, end: int = 4102444800, event_id: str = "", user=Depends(require("ADMIN", "ORGANIZADOR"))):
     if start > end:
         raise HTTPException(422, "Periodo inválido.")
@@ -88,7 +90,7 @@ def reports(start: int = 0, end: int = 4102444800, event_id: str = "", user=Depe
         return report_data(connection, user, start, end, event_id)
 
 
-@router.get("/reports/export")
+@audit_router.get("/reports/export")
 def export(start: int = 0, end: int = 4102444800, event_id: str = "", user=Depends(require("ADMIN", "ORGANIZADOR"))):
     with read() as connection:
         data = report_data(connection, user, start, end, event_id)
@@ -101,19 +103,19 @@ def export(start: int = 0, end: int = 4102444800, event_id: str = "", user=Depen
     return StreamingResponse(iter([content.getvalue()]), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=ticket-seats.csv"})
 
 
-@router.get("/audit")
+@audit_router.get("/audit")
 def audit(correlation_id: str = "", aggregate_id: str = "", _user=Depends(require("ADMIN"))):
     with read() as connection:
         rows = many(connection, """
             SELECT * FROM audit_log WHERE (:correlation='' OR correlation_id=:correlation)
-            AND (:aggregate='' OR aggregate_id=:aggregate) ORDER BY created_at,id LIMIT 500
+            AND (:aggregate='' OR aggregate_id=:aggregate) ORDER BY sequence LIMIT 500
         """, correlation=correlation_id, aggregate=aggregate_id)
     for row in rows:
         row["payload"] = json.loads(row["payload"])
     return rows
 
 
-@router.get("/messaging")
+@messaging_router.get("/messaging")
 def messaging(_user=Depends(require("ADMIN"))):
     with read() as connection:
         return many(connection, """
@@ -122,7 +124,7 @@ def messaging(_user=Depends(require("ADMIN"))):
         """)
 
 
-@router.post("/messaging/{message_id}/retry")
+@messaging_router.post("/messaging/{message_id}/retry")
 def retry(message_id: str, _user=Depends(require("ADMIN"))):
     with transaction() as connection:
         execute(connection, "UPDATE outbox SET status='PENDIENTE',attempts=0,last_error=NULL WHERE id=:id AND status='FALLIDO'", id=message_id)

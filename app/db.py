@@ -70,5 +70,15 @@ def initialize():
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
     with transaction() as connection:
         for statement in schema.split(";"):
-            if statement.strip():
+            statement = statement.strip()
+            if not statement:
+                continue
+            partitioned = next((table for table in ("events", "inventory")
+                                if statement.startswith(f"CREATE TABLE IF NOT EXISTS {table} (")), None)
+            if partitioned and not SQLITE:
+                connection.exec_driver_sql(statement + " PARTITION BY LIST (city_id)")
+                for city in ("bogota", "medellin", "cali", "barranquilla"):
+                    connection.exec_driver_sql(f"CREATE TABLE IF NOT EXISTS {partitioned}_{city} PARTITION OF {partitioned} FOR VALUES IN ('{city}')")
+                connection.exec_driver_sql(f"CREATE TABLE IF NOT EXISTS {partitioned}_other PARTITION OF {partitioned} DEFAULT")
+            else:
                 connection.exec_driver_sql(statement)
