@@ -65,6 +65,7 @@ function setHeader() {
   $("account-button").textContent = session ? session.user.first_name : "Iniciar sesión";
   $("notification-button").classList.toggle("hidden",!session);
   $("manage-nav").classList.toggle("hidden",!has("ADMIN","ORGANIZADOR"));
+  $("create-event-nav").classList.toggle("hidden",!has("ADMIN","ORGANIZADOR"));
   $("validate-nav").classList.toggle("hidden",!has("ADMIN","VALIDADOR"));
 }
 function renderPage(title, subtitle, content, action = "") {
@@ -116,13 +117,18 @@ function eventCard(event) {
   const parts=shortDate(event.starts_at);
   const day=parts.find(item=>item.type==="day")?.value;
   const month=parts.find(item=>item.type==="month")?.value;
-  return '<article class="card"><div class="card-cover '+cover(event.image)+'"><span class="category-badge">'+escapeHtml(event.category)+'</span><span class="date-tag"><strong>'+escapeHtml(day)+'</strong><small>'+escapeHtml(month)+'</small></span></div><div class="card-body"><h3>'+escapeHtml(event.title)+'</h3><p class="event-meta"><span>◉</span>'+escapeHtml(event.city)+' · '+escapeHtml(event.venue)+'</p><p class="event-meta"><span>▦</span>'+escapeHtml(date(event.starts_at))+'</p><div class="card-bottom"><div><div class="price-label">Desde</div><div class="price">'+currency(event.price)+'</div></div><button data-event="'+escapeHtml(event.id)+'">Ver entradas →</button></div></div></article>';
+  return '<article class="card"><div class="card-cover '+cover(event.image)+'">'+eventCoverPhoto(event)+'<span class="category-badge">'+escapeHtml(event.category)+'</span><span class="date-tag"><strong>'+escapeHtml(day)+'</strong><small>'+escapeHtml(month)+'</small></span></div><div class="card-body"><h3>'+escapeHtml(event.title)+'</h3><p class="event-meta"><span>◉</span>'+escapeHtml(event.city)+' · '+escapeHtml(event.venue)+'</p><p class="event-meta"><span>▦</span>'+escapeHtml(date(event.starts_at))+'</p><div class="card-bottom"><div><div class="price-label">Desde</div><div class="price">'+currency(event.price)+'</div></div><button data-event="'+escapeHtml(event.id)+'">Ver entradas →</button></div></div></article>';
+}
+function eventCoverPhoto(event) {
+  if (!event.image_version) return "";
+  const src="/api/events/"+encodeURIComponent(event.id)+"/image?v="+encodeURIComponent(event.image_version);
+  return '<img class="cover-photo" src="'+escapeHtml(src)+'" alt="" loading="lazy">';
 }
 async function showEvent(id) {
   const event = await api("/events/"+encodeURIComponent(id));
   selectedEvent = event;
   selectedIds = new Set();
-  modal(event.title,'<div class="detail-cover '+cover(event.image)+'"></div><p class="event-meta">◉ '+escapeHtml(event.city)+' · '+escapeHtml(event.venue)+'</p><p class="event-meta">▦ '+escapeHtml(date(event.starts_at))+'</p><p class="detail-description">'+escapeHtml(event.description)+'</p><h3>Elige tus entradas</h3><div id="sections"></div><div class="selection-summary"><div><strong id="selection-count">0 entradas</strong><div id="selection-total" class="price">'+currency(0)+'</div></div><button class="button purple" id="reserve-button" disabled>Continuar a la reserva →</button></div><p class="error" id="reserve-error"></p>');
+  modal(event.title,'<div class="detail-cover '+cover(event.image)+'">'+eventCoverPhoto(event)+'</div><p class="event-meta">◉ '+escapeHtml(event.city)+' · '+escapeHtml(event.venue)+'</p><p class="event-meta">▦ '+escapeHtml(date(event.starts_at))+'</p><p class="detail-description">'+escapeHtml(event.description)+'</p><h3>Elige tus entradas</h3><div id="sections"></div><div class="selection-summary"><div><strong id="selection-count">0 entradas</strong><div id="selection-total" class="price">'+currency(0)+'</div></div><button class="button purple" id="reserve-button" disabled>Continuar a la reserva →</button></div><p class="error" id="reserve-error"></p>');
   $("sections").innerHTML = event.sections.map(section => {
     const available = section.entries.filter(entry=>entry.status==="DISPONIBLE");
     const sellable = event.status !== "CANCELADO" && section.sale_start <= Date.now()/1000 && section.sale_end > Date.now()/1000;
@@ -268,27 +274,85 @@ async function managementPage() {
   if($("new-user"))$("new-user").addEventListener("click",createUserModal);
   if($("audit-form")){bindForm("audit-form",async(data)=>{const entries=await api("/audit?"+new URLSearchParams(data));$("audit-table").innerHTML=table(["Evento","Servicio","Fecha","Correlación"],entries.map(item=>[escapeHtml(item.event_type),escapeHtml(item.origin),escapeHtml(date(item.created_at)),escapeHtml(item.correlation_id)]));});$("audit-form").requestSubmit();}
 }
+function imageUploadFields(required = false) {
+  return '<div class="image-upload"><label>Imagen del evento<input type="file" id="event-image-file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" '+(required?'required':'')+'></label><p class="subtle">JPG, PNG o WebP · máximo 5 MB. Las fotografías horizontales se ven mejor en el catálogo.</p><img id="event-image-preview" class="image-preview hidden" alt="Vista previa de la portada"><p class="error" id="image-file-error" aria-live="polite"></p></div>';
+}
+function readEventImage(file) {
+  if (!file) return Promise.resolve(null);
+  if (file.size > 5 * 1024 * 1024) return Promise.reject(new Error("La imagen debe pesar máximo 5 MB."));
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const value=String(reader.result);
+      if(!/^data:image\/(jpeg|png|webp);base64,/i.test(value)) {
+        reject(new Error("Selecciona una imagen JPG, PNG o WebP."));
+      } else resolve(value);
+    };
+    reader.onerror=()=>reject(new Error("No pudimos leer la imagen."));
+    reader.readAsDataURL(file);
+  });
+}
+function bindImagePreview() {
+  const input=$("event-image-file"), preview=$("event-image-preview"), error=$("image-file-error");
+  input.addEventListener("change",async()=>{
+    const file=input.files[0];
+    input.setCustomValidity("");
+    error.textContent="";
+    preview.classList.add("hidden");
+    preview.removeAttribute("src");
+    try {
+      const data=await readEventImage(file);
+      if(data && input.files[0]===file){preview.src=data;preview.classList.remove("hidden");}
+    } catch(problem) {
+      if(input.files[0]===file){input.setCustomValidity(problem.message);error.textContent=problem.message;}
+    }
+  });
+  return ()=>readEventImage(input.files[0]);
+}
 async function createEventModal() {
+  if (!has("ADMIN","ORGANIZADOR")) return;
   const [cities,venues]=await Promise.all([api("/cities"),api("/venues")]);
-  modal("Crear evento",'<form id="event-form" class="form"><label>Nombre del evento<input name="title" required minlength="3"></label><label>Descripción<textarea name="description" required minlength="5"></textarea></label><div class="form-grid"><label>Ciudad<select name="city_id" id="event-city">'+cities.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join("")+'</select></label><label>Escenario<select name="venue_id" id="event-venue"></select></label></div><div class="form-grid"><label>Categoría<select name="category">'+categories.slice(1).map(c=>'<option>'+escapeHtml(c)+'</option>').join("")+'</select></label><label>Portada<select name="image">'+covers.map((c,i)=>'<option value="'+c+'">'+categories[i+1]+'</option>').join("")+'</select></label></div><div class="form-grid"><label>Inicio<input name="starts_at" type="datetime-local" required></label><label>Fin<input name="ends_at" type="datetime-local" required></label></div><h3>Localidades</h3><div id="section-forms"></div><button class="button secondary" type="button" id="add-section">+ Agregar localidad</button><p class="error"></p><button class="button purple" type="submit">Guardar borrador</button></form>');
+  modal("Crear evento",'<form id="event-form" class="form"><label>Nombre del evento<input name="title" required minlength="3"></label><label>Descripción<textarea name="description" required minlength="5"></textarea></label><div class="form-grid"><label>Ciudad<select name="city_id" id="event-city">'+cities.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join("")+'</select></label><label>Escenario<select name="venue_id" id="event-venue"></select></label></div><div class="form-grid"><label>Categoría<select name="category">'+categories.slice(1).map(c=>'<option>'+escapeHtml(c)+'</option>').join("")+'</select></label><label>Portada predeterminada<select name="image">'+covers.map((c,i)=>'<option value="'+c+'">'+categories[i+1]+'</option>').join("")+'</select></label></div>'+imageUploadFields()+'<div class="form-grid"><label>Inicio<input name="starts_at" type="datetime-local" required></label><label>Fin<input name="ends_at" type="datetime-local" required></label></div><h3>Localidades</h3><div id="section-forms"></div><button class="button secondary" type="button" id="add-section">+ Agregar localidad</button><p class="error"></p><button class="button purple" type="submit">Guardar borrador</button></form>');
+  const readImage=bindImagePreview();
   const venueOptions=()=>{$("event-venue").innerHTML=venues.filter(v=>v.city_id===$("event-city").value).map(v=>'<option value="'+escapeHtml(v.id)+'">'+escapeHtml(v.name)+' (aforo '+v.capacity+')</option>').join("");};
   $("event-city").addEventListener("change",venueOptions);venueOptions();
   function addSection(){const block=document.createElement("div");block.className="section-choice form";block.innerHTML='<div class="form-grid"><label>Nombre<input data-field="name" required value="General"></label><label>Tipo<select data-field="kind"><option value="GENERAL">General</option><option value="NUMERADA">Numerada</option></select></label><label>Capacidad<input data-field="capacity" type="number" min="1" max="10000" value="100" required></label><label>Precio COP<input data-field="price" type="number" min="0" value="50000" required></label><label>Filas<input data-field="rows_count" type="number" min="0" value="0" required></label><label>Asientos por fila<input data-field="seats_per_row" type="number" min="0" value="0" required></label><label>Máximo por compra<input data-field="max_per_order" type="number" min="1" max="10" value="6" required></label></div><button type="button" class="text-button remove-section">Quitar localidad</button>';block.querySelector(".remove-section").addEventListener("click",()=>{if($("section-forms").children.length>1)block.remove();});$("section-forms").append(block);}
   addSection();$("add-section").addEventListener("click",addSection);
   bindForm("event-form",async data=>{
+    data.image_data=await readImage();
     data.starts_at=new Date(data.starts_at).toISOString();data.ends_at=new Date(data.ends_at).toISOString();
     data.sections=[...$("section-forms").children].map(block=>{const values={};block.querySelectorAll("[data-field]").forEach(input=>values[input.dataset.field]=input.type==="number"?Number(input.value):input.value);return {...values,sale_start:new Date().toISOString(),sale_end:data.starts_at};});
-    await api("/manage/events",{method:"POST",body:data});closeModal();toast("Borrador guardado.");managementPage();
+    await api("/manage/events",{method:"POST",body:data});closeModal();toast("Borrador guardado.");manageTab="events";await navigate("manage");
   });
 }
 async function createVenueModal(){const cities=await api("/cities");modal("Crear escenario",'<form id="venue-form" class="form"><label>Ciudad<select name="city_id">'+cities.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join("")+'</select></label><label>Nombre<input name="name" required></label><label>Dirección<input name="address" required></label><label>Aforo<input name="capacity" type="number" min="1" required></label><p class="error"></p><button class="button purple" type="submit">Crear</button></form>');bindForm("venue-form",async data=>{data.capacity=Number(data.capacity);await api("/venues",{method:"POST",body:data});closeModal();managementPage();});}
 async function manageEventModal(id) {
   const event=await api("/manage/events/"+id);
   const editable=["PUBLICADO","EN_VENTA","AGOTADO"].includes(event.status);
-  modal(event.title,'<p>'+statusBadge(event.status)+' · '+escapeHtml(event.city)+' · '+escapeHtml(date(event.starts_at))+'</p>'+event.sections.map(section=>{
+  const imageEditable=!["CANCELADO","FINALIZADO"].includes(event.status);
+  modal(event.title,'<div class="detail-cover '+cover(event.image)+'">'+(event.image_version?'<img id="managed-event-photo" class="cover-photo hidden" alt="Portada del evento">':"")+'</div><p>'+statusBadge(event.status)+' · '+escapeHtml(event.city)+' · '+escapeHtml(date(event.starts_at))+'</p>'+(imageEditable?'<button class="button secondary" id="change-event-image">Cambiar imagen</button>':"")+event.sections.map(section=>{
     const available=section.entries.filter(entry=>["DISPONIBLE","BLOQUEADA"].includes(entry.status));
     return '<div class="section-choice"><h3>'+escapeHtml(section.name)+'</h3><p>'+currency(section.price)+' · '+section.capacity+' entradas</p><p class="subtle">'+Object.entries(section.counts).map(([state,count])=>escapeHtml(state)+": "+count).join(" · ")+'</p>'+(editable&&available.length?'<details><summary>Administrar disponibilidad</summary><div class="seat-grid">'+available.map(entry=>'<button title="'+(entry.status==="BLOQUEADA"?"Desbloquear":"Bloquear")+'" class="seat '+(entry.status==="BLOQUEADA"?"selected":"")+'" data-inventory-entry="'+escapeHtml(entry.id)+'" data-inventory-event="'+escapeHtml(event.id)+'" data-blocked="'+(entry.status==="BLOQUEADA"?"false":"true")+'">'+escapeHtml(entry.label)+'</button>').join("")+'</div></details>':"")+'</div>';
   }).join(""));
+  if ($("change-event-image")) $("change-event-image").addEventListener("click",()=>changeEventImageModal(event.id));
+  const photo=$("managed-event-photo");
+  if (photo) {
+    const response=await fetch("/api/manage/events/"+encodeURIComponent(id)+"/image",{headers:{Authorization:"Bearer "+session.access_token}});
+    if(response.ok){
+      const url=URL.createObjectURL(await response.blob());
+      if (!photo.isConnected) URL.revokeObjectURL(url);
+      else {photo.onload=()=>URL.revokeObjectURL(url);photo.src=url;photo.classList.remove("hidden");}
+    }
+  }
+}
+function changeEventImageModal(id) {
+  modal("Cambiar imagen del evento",'<form id="image-edit-form" class="form">'+imageUploadFields(true)+'<p class="error"></p><button class="button purple" type="submit">Guardar imagen</button></form>');
+  const readImage=bindImagePreview();
+  bindForm("image-edit-form",async ()=>{
+    await api("/manage/events/"+encodeURIComponent(id)+"/image",{method:"PUT",body:{image_data:await readImage()}});
+    toast("Imagen actualizada.");
+    await manageEventModal(id);
+  });
 }
 function createCityModal() {
   modal("Crear ciudad",'<form id="city-form" class="form"><label>Ciudad<input name="name" required minlength="2"></label><label>Departamento<input name="department" required minlength="2"></label><label>Identificador de shard<input name="shard" required minlength="2" placeholder="shard-norte"></label><p class="error"></p><button class="button purple" type="submit">Crear ciudad</button></form>');
@@ -315,6 +379,7 @@ document.addEventListener("click",async event=>{
   const d=button.dataset;
   try {
     if(d.page){event.preventDefault();await navigate(d.page);}
+    else if(d.createEvent)await createEventModal();
     else if(d.category){category=d.category==="Todos"?"":d.category;document.querySelectorAll("[data-category]").forEach(node=>node.classList.toggle("active",node===button));loadEvents();}
     else if(d.event)await showEvent(d.event);
     else if(d.seat){const section=selectedEvent.sections.find(s=>s.entries.some(e=>e.id===d.seat));if(selectedIds.has(d.seat))selectedIds.delete(d.seat);else if(selectedIds.size>=10||section.entries.filter(e=>selectedIds.has(e.id)).length>=section.max_per_order){toast("Alcanzaste el límite de entradas de esta localidad.");return;}else selectedIds.add(d.seat);updateSelection();}

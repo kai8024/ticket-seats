@@ -37,6 +37,12 @@ CREATE TABLE IF NOT EXISTS events (
     PRIMARY KEY(city_id,id), FOREIGN KEY(id,city_id) REFERENCES event_identity(id,city_id)
 );
 CREATE INDEX IF NOT EXISTS events_city ON events(city_id, status, starts_at);
+CREATE TABLE IF NOT EXISTS event_images (
+    event_id TEXT PRIMARY KEY REFERENCES event_identity(id),
+    content BYTEA NOT NULL,
+    version TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sections (
     id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES event_identity(id), name TEXT NOT NULL,
     kind TEXT NOT NULL, capacity INTEGER NOT NULL CHECK(capacity > 0),

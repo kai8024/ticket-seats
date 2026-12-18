@@ -1,4 +1,6 @@
 import os
+import base64
+import io
 import secrets
 import tempfile
 import subprocess
@@ -9,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 test_directory = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = "sqlite:///" + Path(test_directory.name, "test.db").as_posix()
@@ -152,17 +155,42 @@ def test_all_roles_and_admin_user_creation(client):
         "city_id": city["id"], "name": "Escenario de prueba", "address": "Calle 1", "capacity": 20,
     }).json()
     iso = lambda ts: datetime.fromtimestamp(ts, timezone.utc).isoformat()
+    image_buffer = io.BytesIO()
+    Image.new("RGB", (180, 100), "#7550f4").save(image_buffer, format="PNG")
+    image_data = "data:image/png;base64," + base64.b64encode(image_buffer.getvalue()).decode()
     response = client.post("/api/manage/events", headers=organizer, json={
         "city_id": city["id"], "venue_id": venue["id"], "title": "Evento de prueba por rol",
         "description": "Evento exclusivo para pruebas automatizadas", "category": "Música",
         "starts_at": iso(now()+3600), "ends_at": iso(now()+7200), "image": "music",
+        "image_data": image_data,
         "sections": [{"name": "General", "kind": "GENERAL", "capacity": 8, "price": 20000,
                       "sale_start": iso(now()-60), "sale_end": iso(now()+3600)}],
     })
     assert response.status_code == 201, response.text
     event_id = response.json()["id"]
+    version = response.json()["image_version"]
+    assert version
+    assert client.get(f"/api/events/{event_id}/image").status_code == 404
+    assert client.get(f"/api/manage/events/{event_id}/image", headers=organizer).headers["content-type"] == "image/jpeg"
+    assert client.get(f"/api/manage/events/{event_id}/image", headers=buyer).status_code == 403
     assert client.post(f"/api/manage/events/{event_id}/publish", headers=organizer).status_code == 200
     detail = client.get(f"/api/events/{event_id}").json()
+    assert detail["image_version"] == version
+    assert any(item["id"] == event_id and item["image_version"] == version for item in client.get("/api/events").json())
+    photo = client.get(f"/api/events/{event_id}/image")
+    assert photo.status_code == 200
+    assert photo.headers["content-type"] == "image/jpeg"
+    with Image.open(io.BytesIO(photo.content)) as image:
+        assert image.size == (180, 100)
+    assert client.get(f"/api/events/{event_id}/image", headers={"If-None-Match": photo.headers["etag"]}).status_code == 304
+    assert client.put(f"/api/manage/events/{event_id}/image", headers=buyer, json={"image_data": image_data}).status_code == 403
+    assert client.put(f"/api/manage/events/{event_id}/image", headers=organizer, json={"image_data": "data:image/png;base64,bm90IGFuIGltYWdl"}).status_code == 422
+    image_buffer = io.BytesIO()
+    Image.new("RGB", (240, 120), "#d9ff63").save(image_buffer, format="JPEG")
+    replacement = "data:image/jpeg;base64," + base64.b64encode(image_buffer.getvalue()).decode()
+    updated = client.put(f"/api/manage/events/{event_id}/image", headers=organizer, json={"image_data": replacement})
+    assert updated.status_code == 200 and updated.json()["image_version"] != version
+    assert client.get(f"/api/events/{event_id}/image").headers["etag"] != photo.headers["etag"]
     entry = detail["sections"][0]["entries"][0]["id"]
     assert client.put(f"/api/manage/events/{event_id}/inventory/{entry}", headers=organizer, json={"blocked": True}).json()["status"] == "BLOQUEADA"
     assert client.put(f"/api/manage/events/{event_id}/inventory/{entry}", headers=organizer, json={"blocked": False}).json()["status"] == "DISPONIBLE"

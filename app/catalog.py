@@ -1,7 +1,12 @@
 from datetime import datetime, timezone
 from typing import Literal
+import base64
+import binascii
+import hashlib
+import io
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
@@ -13,6 +18,9 @@ from .reservations import expire, release
 
 router = APIRouter(prefix="/api", tags=["Eventos e inventario"])
 manager = require("ORGANIZADOR", "ADMIN")
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_DATA_LENGTH = ((MAX_IMAGE_BYTES + 2) // 3) * 4 + 100
+IMAGE_TYPES = ("data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64")
 
 
 class CityInput(BaseModel):
@@ -49,7 +57,12 @@ class EventInput(BaseModel):
     starts_at: datetime
     ends_at: datetime
     image: Literal["music", "festival", "theatre", "sports", "comedy", "culture"] = "music"
+    image_data: str | None = Field(default=None, max_length=MAX_IMAGE_DATA_LENGTH)
     sections: list[SectionInput] = Field(min_length=1, max_length=15)
+
+
+class EventImageInput(BaseModel):
+    image_data: str = Field(max_length=MAX_IMAGE_DATA_LENGTH)
 
 
 class ScheduleInput(BaseModel):
@@ -67,12 +80,64 @@ def epoch(value):
     return int(value.timestamp())
 
 
+def prepare_event_image(data: str) -> bytes:
+    """Validate actual image bytes and store a bounded, optimized JPEG."""
+    header, separator, encoded = data.partition(",")
+    if not separator or header.lower() not in IMAGE_TYPES:
+        raise HTTPException(422, "Selecciona una imagen JPG, PNG o WebP.")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+        if not raw or len(raw) > MAX_IMAGE_BYTES:
+            raise HTTPException(422, "La imagen debe pesar máximo 5 MB.")
+        with Image.open(io.BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as original:
+            if original.width * original.height > 24_000_000:
+                raise HTTPException(422, "La resolución de la imagen es demasiado alta.")
+            image = ImageOps.exif_transpose(original)
+            image.thumbnail((1600, 1200))
+            if "A" in image.getbands() or "transparency" in image.info:
+                transparent = image.convert("RGBA")
+                background = Image.new("RGB", transparent.size, "white")
+                background.paste(transparent, mask=transparent.getchannel("A"))
+                image = background
+            else:
+                image = image.convert("RGB")
+            output = io.BytesIO()
+            image.save(output, format="JPEG", quality=82, optimize=True)
+            return output.getvalue()
+    except (binascii.Error, OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(422, "No se pudo procesar la imagen. Usa un archivo JPG, PNG o WebP válido.")
+
+
+def save_event_image(connection, event_id: str, content: bytes):
+    version = hashlib.sha256(content).hexdigest()
+    execute(connection, """
+        INSERT INTO event_images (event_id,content,version,updated_at)
+        VALUES (:id,:content,:version,:date)
+        ON CONFLICT(event_id) DO UPDATE SET content=:content,version=:version,updated_at=:date
+    """, id=event_id, content=content, version=version, date=now())
+
+
+def image_response(image, request: Request, public: bool):
+    if not image:
+        raise HTTPException(404, "El evento no tiene una imagen personalizada.")
+    etag = f'"{image["version"]}"'
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "public, max-age=3600" if public else "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if public and request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=bytes(image["content"]), media_type="image/jpeg", headers=headers)
+
+
 def event_view(connection, event_id):
     identity = one(connection, "SELECT city_id FROM event_identity WHERE id=:id", id=event_id)
     if not identity:
         raise HTTPException(404, "Evento no encontrado.")
     event = one(connection, """
-        SELECT e.*,c.name AS city,c.shard,v.name AS venue,v.address FROM events e
+        SELECT e.*,c.name AS city,c.shard,v.name AS venue,v.address,
+        (SELECT version FROM event_images WHERE event_id=e.id) AS image_version FROM events e
         JOIN cities c ON c.id=e.city_id JOIN venues v ON v.id=e.venue_id WHERE e.id=:id AND e.city_id=:city
     """, id=event_id, city=identity["city_id"])
     if not event:
@@ -96,7 +161,7 @@ def editable(connection, event_id, user):
     return event
 
 
-def create(connection, data, owner_id):
+def create(connection, data, owner_id, image_content=None):
     venue = one(connection, "SELECT * FROM venues WHERE id=:id AND city_id=:city", id=data.venue_id, city=data.city_id)
     if not venue:
         raise HTTPException(422, "El escenario no pertenece a la ciudad seleccionada.")
@@ -113,6 +178,8 @@ def create(connection, data, owner_id):
         INSERT INTO events VALUES (:id,:owner,:city,:venue,:title,:description,:category,:start,:end,'BORRADOR',:image,:created)
     """, id=event_id, owner=owner_id, city=data.city_id, venue=data.venue_id, title=data.title.strip(),
         description=data.description, category=data.category, start=start, end=end, image=data.image, created=now())
+    if image_content is not None:
+        save_event_image(connection, event_id, image_content)
     for section in data.sections:
         if section.kind == "NUMERADA" and section.capacity != section.rows_count * section.seats_per_row:
             raise HTTPException(422, "La capacidad numerada debe coincidir con filas por asientos.")
@@ -209,6 +276,7 @@ def events(city_id: str = "", category: str = "", q: str = ""):
     with read() as connection:
         return many(connection, """
             SELECT e.id,e.title,e.description,e.category,e.starts_at,e.image,e.status,c.name AS city,
+              (SELECT version FROM event_images WHERE event_id=e.id) AS image_version,
               c.id AS city_id,v.name AS venue,(SELECT MIN(price) FROM sections WHERE event_id=e.id) AS price
             FROM events e JOIN cities c ON c.id=e.city_id JOIN venues v ON v.id=e.venue_id
             WHERE e.status IN ('PUBLICADO','EN_VENTA','AGOTADO') AND e.starts_at>:date
@@ -228,6 +296,16 @@ def event_detail(event_id: str):
         return event
 
 
+@router.get("/events/{event_id}/image", response_class=Response)
+def public_event_image(event_id: str, request: Request):
+    with read() as connection:
+        image = one(connection, """
+            SELECT i.content,i.version FROM event_images i JOIN events e ON e.id=i.event_id
+            WHERE e.id=:id AND e.status<>'BORRADOR'
+        """, id=event_id)
+        return image_response(image, request, public=True)
+
+
 @router.get("/manage/events")
 def manage_events(user=Depends(manager)):
     with read() as connection:
@@ -242,8 +320,9 @@ def manage_events(user=Depends(manager)):
 
 @router.post("/manage/events", status_code=201)
 def create_event(data: EventInput, user=Depends(manager)):
+    image = prepare_event_image(data.image_data) if data.image_data is not None else None
     with transaction() as connection:
-        return event_view(connection, create(connection, data, user["id"]))
+        return event_view(connection, create(connection, data, user["id"], image))
 
 
 @router.get("/manage/events/{event_id}")
@@ -251,6 +330,26 @@ def manage_detail(event_id: str, user=Depends(manager)):
     with read() as connection:
         editable(connection, event_id, user)
         return event_view(connection, event_id)
+
+
+@router.get("/manage/events/{event_id}/image", response_class=Response)
+def manage_event_image(event_id: str, request: Request, user=Depends(manager)):
+    with read() as connection:
+        editable(connection, event_id, user)
+        image = one(connection, "SELECT content,version FROM event_images WHERE event_id=:id", id=event_id)
+        return image_response(image, request, public=False)
+
+
+@router.put("/manage/events/{event_id}/image")
+def update_event_image(event_id: str, data: EventImageInput, user=Depends(manager)):
+    content = prepare_event_image(data.image_data)
+    with transaction() as connection:
+        event = editable(connection, event_id, user)
+        if event["status"] in ("CANCELADO", "FINALIZADO"):
+            raise HTTPException(409, "El evento está cerrado.")
+        save_event_image(connection, event_id, content)
+        emit(connection, "eventos", "ImagenEventoActualizada", event_id)
+        return {"image_version": hashlib.sha256(content).hexdigest()}
 
 
 @router.post("/manage/events/{event_id}/publish")
